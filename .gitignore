@@ -1,0 +1,19 @@
+# build outputs
+/build/
+*.o
+*.test
+*.out
+*.prof
+
+# generated samples and captures
+/samples/*.pcap
+*.pcapng
+
+# secrets and local files
+*.pem
+*.key
+.env
+__pycache__/
+*.pyc
+*.log
+.DS_Store

@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bastion: a network intrusion prevention engine</title>
+<meta name="description" content="XDP/eBPF packet filter in C with a Go engine: TCP reassembly, DNS/HTTP/TLS parsing, JA3/JA4, rules and blocking.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%23050a06'/><path d='M8 2l5 2v4c0 3-2.5 5-5 6-2.500-1-5-3-5-6V4z' fill='%2339ff88'/></svg>">
+<style>
+:root{--bg:#040806;--panel:#09120d;--line:#17422a;--green:#39ff88;--soft:#b7e8c8;--dim:#6f9c80;--amber:#ffd166;--red:#ff6b7a}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--soft);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;
+ background-image:linear-gradient(rgba(57,255,136,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(57,255,136,.035) 1px,transparent 1px);background-size:32px 32px}
+.wrap{max-width:980px;margin:0 auto;padding:0 18px}
+h1,h2,h3,.mono,code,pre,nav,button,th,.tag{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace}
+nav{position:sticky;top:0;z-index:2;background:rgba(4,8,6,.94);border-bottom:1px solid var(--line);font-size:13px}
+nav .wrap{display:flex;gap:18px;overflow-x:auto;padding-top:10px;padding-bottom:10px;white-space:nowrap}
+a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline}
+header.wrap{padding:54px 18px 34px}
+h1{color:var(--green);font-size:clamp(44px,11vw,84px);line-height:1;margin:0 0 14px;letter-spacing:-.04em;text-shadow:0 0 28px rgba(57,255,136,.35)}
+h1::after{content:"_";animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.lead{font-size:clamp(17px,2.6vw,21px);max-width:680px;margin:0 0 20px}
+.tags{display:flex;flex-wrap:wrap;gap:8px}
+.tag{border:1px solid var(--line);border-radius:4px;padding:3px 9px;font-size:12px;color:var(--green);background:var(--panel)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:30px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+.stat b{display:block;color:var(--green);font:700 27px/1.2 ui-monospace,Menlo,Consolas,monospace}
+.stat span{font-size:13px;color:var(--dim)}
+section{padding:36px 0;border-top:1px solid var(--line)}
+h2{color:var(--green);font-size:23px;margin:0 0 6px}
+h2::before{content:"$ ";color:var(--dim)}
+h3{color:var(--soft);font-size:16px;margin:26px 0 8px}
+.sub{color:var(--dim);margin:0 0 22px}
+.node{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;text-align:center}
+.node b{display:block;color:var(--green);font-family:ui-monospace,Menlo,Consolas,monospace}
+.node small{color:var(--dim)}
+.node.k{border-color:var(--green);box-shadow:0 0 18px rgba(57,255,136,.12)}
+.arrow{text-align:center;color:var(--green);font-family:ui-monospace,monospace;font-size:13px;padding:5px 0}
+.arch{display:grid;grid-template-columns:1fr 70px 1.15fr;align-items:stretch}
+.col{display:flex;flex-direction:column;justify-content:flex-start}
+.mid{display:flex;flex-direction:column;justify-content:space-around;text-align:center;color:var(--green);font:12px ui-monospace,monospace}
+.tall{display:none}
+.pipe{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:9px}
+.pipe i{font:normal 12px ui-monospace,monospace;border:1px solid var(--line);border-radius:4px;padding:2px 7px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button{background:var(--panel);color:var(--soft);border:1px solid var(--line);border-radius:5px;padding:7px 11px;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--green)}
+button[aria-pressed=true]{background:var(--green);color:#022;border-color:var(--green);font-weight:700}
+button:focus-visible,a:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.term{background:#010302;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);font:12px ui-monospace,monospace;color:var(--dim)}
+.rec{color:var(--amber);white-space:nowrap}
+pre{margin:0;padding:14px;font-size:12.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+#out{height:330px;overflow-y:auto}
+.bytes{background:#010302;border:1px solid var(--line);border-radius:9px;padding:14px;margin-bottom:16px}
+.row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;margin:7px 0;font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--dim)}
+.cells{display:grid;grid-template-columns:repeat(15,minmax(0,28px));gap:2px}
+.cells i{font-style:normal;text-align:center;border:1px solid var(--line);border-radius:3px;padding:3px 0;color:var(--soft);background:var(--panel)}
+.cells i:empty{border-style:dashed;background:none;min-height:27px}
+.cells i.b{border-color:var(--red);color:var(--red)}
+.cells i.a{border-color:var(--amber);color:var(--amber)}
+.row.sum{border-top:1px solid var(--line);padding-top:9px}
+.c-cmd{color:var(--green);font-weight:700}.c-alert{color:var(--red)}.c-warn{color:var(--amber)}.c-dim{color:var(--dim)}.c-ok{color:var(--green)}
+.what{min-height:3.4em;margin:12px 0 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{color:var(--green);font-weight:400;font-size:12px}
+td.n,th.n{text-align:right;white-space:nowrap}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card h3{margin:0 0 6px;color:var(--green)}
+.card p{margin:0;font-size:14.5px}
+.limit{border-left:3px solid var(--amber)}.limit h3{color:var(--amber)}
+details summary{cursor:pointer;color:var(--green);font-family:ui-monospace,monospace;margin-top:18px}
+details pre{background:#010302;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+footer.wrap{padding:30px 18px 50px}
+footer{border-top:1px solid var(--line);color:var(--dim);font-size:14px}
+footer strong{color:var(--green);font-size:18px;font-family:ui-monospace,monospace}
+@media (max-width:700px){
+ header.wrap{padding-top:34px}
+ .stats{grid-template-columns:repeat(2,1fr)}
+ .cards{grid-template-columns:1fr}
+ .arch{grid-template-columns:1fr}
+ .row{grid-template-columns:1fr;gap:3px;margin:11px 0}
+ .cells{gap:1px}.cells i{font-size:11px}.cells i:empty{min-height:24px}
+ .mid{padding:8px 0;gap:4px}
+ .wide{display:none}.tall{display:inline}
+ pre{font-size:11px}
+ table{font-size:12.5px}th,td{padding:7px 5px}
+ th.n{white-space:normal}
+}
+@media (prefers-reduced-motion:reduce){h1::after{animation:none}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<nav aria-label="Sections"><div class="wrap">
+<a href="#how">how it works</a><a href="#demo">recorded demo</a><a href="#evasion">evasion</a><a href="#results">results</a><a href="#limits">limitations</a>
+</div></nav>
+
+<header class="wrap">
+ <h1>bastion</h1>
+ <p class="lead">A network intrusion prevention engine: an XDP/eBPF packet filter in C, and a Go engine that rebuilds TCP conversations, reads them, and tells the kernel whom to drop.</p>
+ <div class="tags"><span class="tag">C / eBPF / XDP</span><span class="tag">Go</span><span class="tag">TCP reassembly</span><span class="tag">DNS · HTTP/1.1 · TLS</span><span class="tag">JA3 · JA4</span><span class="tag">fuzzed parsers</span><span class="tag">learning project</span></div>
+ <div class="stats">
+  <div class="stat"><b>30/30</b><span>live network checks passed</span></div>
+  <div class="stat"><b>500/500</b><span>two-segment overlaps match a real Linux kernel</span></div>
+  <div class="stat"><b>10</b><span>fuzz targets, no crash in short runs</span></div>
+  <div class="stat"><b>13</b><span>example detection rules</span></div>
+ </div>
+</header>
+
+<main class="wrap">
+<section id="how">
+ <h2>how it works</h2>
+ <p class="sub">The kernel enforces. Userspace decides. They talk only through BPF maps.</p>
+ <div class="arch" role="img" aria-label="Packets pass through the XDP filter to the kernel stack and server. A copy goes to the Go engine, which writes block entries back into the XDP filter's maps.">
+  <div class="col">
+   <div class="node"><b>network</b><small>packets arrive</small></div>
+   <div class="arrow">▼</div>
+   <div class="node k"><b>XDP filter (C)</b><small>drops blocked addresses and connections</small></div>
+   <div class="arrow">▼ pass</div>
+   <div class="node"><b>kernel stack</b><small>your server</small></div>
+  </div>
+  <div class="mid"><div><span class="wide">copy ▶</span><span class="tall">▼ copy of packets</span><br><small>AF_PACKET</small></div><div><span class="wide">◀ block</span><span class="tall">▲ block entries</span><br><small>BPF maps</small></div></div>
+  <div class="col">
+   <div class="node k"><b>engine (Go)</b><small>one thread, deterministic on replay</small>
+    <div class="pipe"><i>decode</i><i>defragment</i><i>track connection</i><i>reassemble</i><i>parse DNS/HTTP/TLS</i><i>fingerprint</i><i>rules</i><i>thresholds</i><i>decide</i></div>
+   </div>
+  </div>
+ </div>
+ <p class="c-dim">This is <em>reactive</em>: the engine sees a copy, so the packet that triggers a rule has already reached the server. Blocking stops what follows.</p>
+ <div class="cards">
+  <div class="card"><h3>Hard to frame someone</h3><p>A TCP source is blocked only after it acknowledges the server's sequence number, which a forger cannot guess. UDP evidence only alerts by default. An allow list overrides all.</p></div>
+  <div class="card"><h3>Fails open, on purpose</h3><p>Unparseable packets pass. Stopping the engine detaches the kernel program and lifts every block. Blocks also expire inside the kernel.</p></div>
+ </div>
+</section>
+
+<section id="demo">
+ <h2>recorded demo</h2>
+ <p class="sub">Pick a scenario. This page runs no engine: it plays back text captured from real runs of the project.</p>
+ <div class="tabs" id="tabs" role="group" aria-label="Scenarios"></div>
+ <div class="term">
+  <div class="bar"><span id="title">terminal</span><span class="rec">● RECORDING</span></div>
+  <pre id="out" aria-live="off" tabindex="0"></pre>
+ </div>
+ <p class="what" id="what"></p>
+ <button id="again">↻ replay</button> <button id="skip">⇥ show all</button>
+</section>
+
+<section id="evasion">
+ <h2>the hard part: seeing what the server sees</h2>
+ <p class="sub">Attackers split, reorder and contradict packets so that a sensor reads something different from the victim.</p>
+ <div class="bytes" id="bytes" role="img" aria-label="Segment A says /index.htm, segment B says /etc/passwd at the same position, segment C fills the gap with GET. A sensor keeping the first copy reads GET /index.htmd, while a Linux server reads GET /etc/passwd."></div>
+ <p class="c-dim">The first 15 bytes of the <em>overlap</em> sample. B starts where A does and is longer, so Linux replaces A with it. A sensor that kept the first copy would read a harmless-looking page name.</p>
+ <p>Bastion was compared against real kernels: hand-made contradictory segments were sent to a Linux server, and what the application read was recorded. Kernels 6.8 and 6.18 gave the same match counts.</p>
+ <div class="scroll"><table>
+  <tr><th>overlap policy</th><th class="n">2 segments (of 500)</th><th class="n">3–7 segments (of 800)</th></tr>
+  <tr><td>"linux" (the default)</td><td class="n">500</td><td class="n">738</td></tr>
+  <tr><td>keep the first copy</td><td class="n">199</td><td class="n">38</td></tr>
+  <tr><td>keep the last copy</td><td class="n">319</td><td class="n">75</td></tr>
+ </table></div>
+ <p>The policy is exact for two competing segments and only approximate beyond that. So the engine does not rely on guessing right: <strong>any overlap whose bytes differ raises an evasion alert.</strong></p>
+</section>
+
+<section id="results">
+ <h2>measured results</h2>
+ <p class="sub">With what was measured, and how.</p>
+ <h3>Userspace engine, one thread, frames already in memory</h3>
+ <div class="scroll"><table>
+  <tr><th>traffic</th><th class="n">packets/s</th><th class="n">Gbit/s</th><th class="n">conn/s</th></tr>
+  <tr><td>short HTTP connections, all rules</td><td class="n">725,360</td><td class="n">1.33</td><td class="n">80,596</td></tr>
+  <tr><td>bulk transfers, all rules</td><td class="n">239,948</td><td class="n">2.42</td><td class="n">4,999</td></tr>
+  <tr><td>bulk transfers, no payload rules</td><td class="n">271,391</td><td class="n">2.74</td><td class="n">5,654</td></tr>
+ </table></div>
+ <p class="c-dim">Shared 2-vCPU Xeon 2.10 GHz virtual machine with other work running. Capture and kernel costs are not included, so these are not network throughput figures, and repeat runs varied by tens of percent. Kernel-side XDP speed was not measured.</p>
+ <h3>Tests, run twice from a clean build with the same counts</h3>
+ <div class="scroll"><table>
+  <tr><th>layer</th><th>result</th></tr>
+  <tr><td>unit and integration (no root)</td><td>79 passed, 0 failed, 5 kernel tests skipped here and run below</td></tr>
+  <tr><td>XDP program in a real kernel</td><td>all passed (emulated QEMU guest, Linux 6.8)</td></tr>
+  <tr><td>live attacks between network namespaces</td><td>30 of 30 checks passed (same guest)</td></tr>
+  <tr><td>JA3 against Wireshark</td><td>identical for python-ssl, curl and openssl clients</td></tr>
+  <tr><td>fuzzing</td><td>10 targets, 15 s each per run, no failures</td></tr>
+ </table></div>
+ <details><summary>live test output (recorded)</summary><pre id="e2e"></pre></details>
+ <details><summary>benchmark output (recorded)</summary><pre id="bench"></pre></details>
+</section>
+
+<section id="limits">
+ <h2>limitations</h2>
+ <p class="sub">What it does not do matters as much as what it does.</p>
+ <div class="cards">
+  <div class="card limit"><h3>Reactive</h3><p>The first malicious request gets through. In the live test the attacker received a 404 from the server before being blocked.</p></div>
+  <div class="card limit"><h3>Encrypted traffic</h3><p>For HTTPS only the ClientHello is visible. No decryption. HTTP/2, QUIC and encrypted DNS are not parsed.</p></div>
+  <div class="card limit"><h3>Untuned detection</h3><p>Rules and thresholds are examples. No false positive or detection rate has been measured; all traffic was generated for testing.</p></div>
+  <div class="card limit"><h3>Tested only virtually</h3><p>No physical network card, no live throughput test, no long-running load. XDP was exercised on one kernel, over virtual cables.</p></div>
+  <div class="card limit"><h3>Known gaps</h3><p>IPv6 fragments are not reassembled. TCP urgent data and timestamp checks are not modelled. Low-TTL decoys are only flagged.</p></div>
+  <div class="card limit"><h3>Blunt instrument</h3><p>Blocking by address affects everyone behind the same NAT, and an attacker with many addresses moves on.</p></div>
+ </div>
+ <h3>Fingerprinting licences</h3>
+ <p>JA3 and JA4 (TLS client) are BSD 3-Clause. The other JA4+ methods are under the FoxIO License 1.1, which restricts monetisation; none of them is implemented. Specifications: <a href="https://github.com/salesforce/ja3" rel="noopener">JA3</a>, <a href="https://github.com/FoxIO-LLC/ja4/blob/main/technical_details/JA4.md" rel="noopener">JA4</a>.</p>
+</section>
+</main>
+
+<footer class="wrap">
+ <strong>Devadarshan</strong><br>
+ Balamurugan Devadarshan · cybersecurity portfolio project<br>
+ Run it only on networks you own or are authorised to protect.
+<p><a style="color:inherit" href="https://github.com/devadd2105-max/Bastion">Source code on GitHub</a></p></footer>
+
+<script>
+"use strict";
+const DATA = {"scenarios": [{"name": "live block", "title": "live: XDP blocking between two namespaces", "what": "A real attack on a real kernel. The attacker's first request still reaches the server (404): the block applies from then on, and the normal visitor is unaffected.", "lines": ["$ sudo make demo      # part 2: live, Linux 6.8 guest", "== Live: building two namespaces and attaching XDP to one end of a veth pair ==", "bastion: protecting bst-s (13 rules); Ctrl-C to stop", "== A normal visitor (10.99.0.101) ==", "GET /index.html        -> HTTP 200", "== An attacker (10.99.0.102) tries path traversal ==", "14:01:48.132 rule    high     Path traversal in URI [1001]  10.99.0.102:38516 -> 10.99.0.2:80  => blocked-ip", "14:01:48.132 rule    high     Sensitive file requested [1002]  10.99.0.102:38516 -> 10.99.0.2:80  => blocked-ip (already blocked)", "GET /../../etc/passwd  -> HTTP 404", "== The attacker tries an ordinary page afterwards (000 = no answer) ==", "GET /index.html        -> HTTP 000", "== The normal visitor is unaffected ==", "GET /index.html        -> HTTP 200", "== Stopping the engine: the kernel program detaches with it ==", "bastion: xdp pass=27 drop_ip=15 drop_flow=0 drop_frag=0; capture frames=66 lost=0; events=2 blocks=1"]}, {"name": "split request", "title": "traversal-split.pcap", "what": "The path traversal is cut into out-of-order segments, so no single packet contains it. Reassembly puts it back together.", "lines": ["$ bastion replay -tls-log samples/traversal-split.pcap", "22:13:20.006 rule    high     Path traversal in URI [1001]  10.99.0.10:41000 -> 10.99.0.2:80  => blocked-ip", "22:13:20.006 rule    high     Sensitive file requested [1002]  10.99.0.10:41000 -> 10.99.0.2:80  => blocked-ip (already blocked)", "-- traversal-split.pcap: 9 frames, 2 events, 1 blocks, 2 later packets dropped"]}, {"name": "overlap", "title": "overlap-evasion.pcap", "what": "Two different versions of the same bytes. The conflict is reported, and the Linux policy reads what a Linux server would.", "lines": ["$ bastion replay -tls-log samples/overlap-evasion.pcap", "22:13:20.005 evasion high     conflicting overlapping TCP segments  10.99.0.11:41001 -> 10.99.0.2:80  => alerted", "22:13:20.006 rule    high     Sensitive file requested [1002]  10.99.0.11:41001 -> 10.99.0.2:80  => blocked-ip", "-- overlap-evasion.pcap: 6 frames, 2 events, 1 blocks, 0 later packets dropped"]}, {"name": "decoys", "title": "injection-decoys.pcap", "what": "A bad-checksum segment and a forged reset that the server ignores, so the sensor must ignore them too.", "lines": ["$ bastion replay -tls-log samples/injection-decoys.pcap", "22:13:20.006 evasion medium   RST outside the expected sequence ignored  10.99.0.12:41002 -> 10.99.0.2:80  => alerted", "22:13:20.007 rule    high     Sensitive file requested [1002]  10.99.0.12:41002 -> 10.99.0.2:80  => blocked-ip", "22:13:20.007 rule    high     Shell command in URI [1006]  10.99.0.12:41002 -> 10.99.0.2:80  => blocked-ip (already blocked)", "-- injection-decoys.pcap: 7 frames, 3 events, 1 blocks, 0 later packets dropped"]}, {"name": "fragments", "title": "fragmented.pcap", "what": "A SQL injection split across IP fragments, sent in reverse order.", "lines": ["$ bastion replay -tls-log samples/fragmented.pcap", "22:13:20.005 rule    high     SQL injection pattern in URI [1003]  10.99.0.13:41003 -> 10.99.0.2:80  => blocked-ip", "-- fragmented.pcap: 5 frames, 1 events, 1 blocks, 0 later packets dropped"]}, {"name": "smuggling", "title": "smuggling.pcap", "what": "Content-Length and Transfer-Encoding in one request: two servers could disagree about where it ends.", "lines": ["$ bastion replay -tls-log samples/smuggling.pcap", "22:13:20.004 evasion high     HTTP request smuggling indicator: cl-and-te  10.99.0.14:41004 -> 10.99.0.2:80  => alerted", "-- smuggling.pcap: 4 frames, 1 events, 0 blocks, 0 later packets dropped"]}, {"name": "TLS", "title": "bad-tls.pcap", "what": "The ClientHello is split over two packets. It is fingerprinted with JA3 and JA4 and its server name matches a rule.", "lines": ["$ bastion replay -tls-log samples/bad-tls.pcap", "22:13:20.005 tls     info     ClientHello sni=\"c2.bad.test\" ja3=c9e264cb3675678ee364e81f3b6da7ad ja4=t13d0306h2_40b44b994229_fb71836bce29  10.99.0.15:41005 -> 10.99.0.2:443  => logged", "22:13:20.005 rule    high     TLS to a listed server name [4001]  10.99.0.15:41005 -> 10.99.0.2:443  => blocked-ip", "-- bad-tls.pcap: 5 frames, 2 events, 1 blocks, 0 later packets dropped"]}, {"name": "DNS tunnel", "title": "dns-tunnel.pcap", "what": "Many long random-looking names under one domain: data leaving through DNS. Behaviour findings alert but do not block by default.", "lines": ["$ bastion replay -tls-log samples/dns-tunnel.pcap", "22:13:20.031 anomaly medium   dns-tunnel: 31 distinct encoded-looking names under exfil.test within 10s  10.99.0.16 -> 10.99.0.2:53  => alerted", "-- dns-tunnel.pcap: 40 frames, 1 events, 0 blocks, 0 later packets dropped"]}, {"name": "port scan", "title": "port-scan.pcap", "what": "One source probing many ports within ten seconds.", "lines": ["$ bastion replay -tls-log samples/port-scan.pcap", "22:13:20.026 anomaly medium   port-scan: 26 distinct destination ports within 10s  10.99.0.17 -> 10.99.0.2:26  => alerted", "-- port-scan.pcap: 40 frames, 1 events, 0 blocks, 0 later packets dropped"]}, {"name": "clean", "title": "clean.pcap", "what": "Ordinary HTTP, DNS and TLS. The only line is the TLS log entry: no alerts.", "lines": ["$ bastion replay -tls-log samples/clean.pcap", "22:13:20.013 tls     info     ClientHello sni=\"shop.test\" ja3=c9e264cb3675678ee364e81f3b6da7ad ja4=t13d0306h2_40b44b994229_fb71836bce29  10.99.0.1:40001 -> 10.99.0.2:443  => logged", "-- clean.pcap: 16 frames, 1 events, 0 blocks, 0 later packets dropped"]}], "e2e": ["$ python3 tests/e2e.py", "PASS  refuses to filter the initial network namespace", "PASS  ordinary request is served  [HTTP/1.0 200 OK]", "PASS  ordinary request raises nothing", "PASS  traversal split over 6 segments is detected", "PASS  attacker can no longer connect", "PASS  other clients are unaffected", "      note: reactive design; the attacking request itself got: 'HTTP/1.0 404 File not found'", "PASS  marker split across segments on a raw TCP port", "PASS  that source is blocked", "PASS  blockflow rule fires", "PASS  that one connection is black-holed  [retransmits=1]", "PASS  the same source may still open others", "PASS  ordinary TLS works", "PASS  listed TLS server name is detected", "PASS  that source is blocked", "PASS  JA3 equals Wireshark's for python-ssl, curl and openssl  [3/3 identical]", "      ja3=37f7d09ced1a845dc48872abc1a29d7b ja4=t13d1712h1_ab0a1bf427ad_8e6e362c5eac", "      ja3=d542c5daa7d7488891419cdbfb7c5b5b ja4=t13d3012h2_1d37bd780c83_4a92b58058e9", "      ja3=871a754af286dfb70c1b53c6887c62e0 ja4=t12d280700_d943125447b4_e7e480e5a997", "PASS  listed DNS name alerts", "PASS  DNS tunnelling pattern is flagged", "PASS  port scan is flagged", "PASS  IPv6 request is served", "PASS  double-encoded traversal over IPv6 is detected", "PASS  IPv6 attacker is blocked", "PASS  XDP program is attached while running", "PASS  kernel dropped packets by address and by flow  [bastion: xdp pass=174 drop_ip=52 drop_flow=9 drop_frag=0; capture frames=329 lost=0; events=17 blocks=5]", "PASS  capture lost no frames", "PASS  XDP program is gone after exit", "PASS  a stopped engine leaves nothing blocked", "PASS  block applies", "PASS  block expires by itself", "PASS  allow-listed source is never blocked", "PASS  generic (driver-independent) XDP mode also blocks", "30/30 live checks passed"], "bench": ["$ make bench", "userspace engine only, single thread, frames already in memory; go1.27.5, 2 CPUs visible", "traffic                            rules             packets/s     Gbit/s      conns/s", "short (request + 1 data segment)   all                  725360       1.33        80596", "short (request + 1 data segment)   no-payload           820005       1.50        91112", "bulk (request + 40 data segments)  all                  239948       2.42         4999", "bulk (request + 40 data segments)  no-payload           271391       2.74         5654", "cpu: Intel(R) Xeon(R) Processor @ 2.10GHz", "BenchmarkInOrder-2     \t12899413\t        90.74 ns/op\t15958.44 MB/s\t       0 B/op\t       0 allocs/op", "BenchmarkReordered-2   \t  346690\t      4710 ns/op\t 614.91 MB/s\t    8704 B/op\t       4 allocs/op"]};
+const $ = id => document.getElementById(id);
+const out = $("out");
+let current = 0, timer = null;
+const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+for (const [label, at, text, kind, extra] of [
+  ["A arrives first", 4, "/index.htm", "a"],
+  ["B contradicts it", 4, "/etc/passwd", "b"],
+  ["C fills the gap", 0, "GET ", ""],
+  ["naive sensor reads", 0, "GET /index.htmd", "a", "sum"],
+  ["Linux server reads", 0, "GET /etc/passwd", "b", "sum"]]) {
+  const row = document.createElement("div");
+  row.className = "row " + (extra || "");
+  const name = document.createElement("span");
+  name.textContent = label;
+  const cells = document.createElement("span");
+  cells.className = "cells";
+  for (let i = 0; i < 15; i++) {
+    const c = document.createElement("i");
+    const ch = text[i - at];
+    if (ch !== undefined) { c.textContent = ch === " " ? "␠" : ch; if (i >= 4) c.className = kind; }
+    cells.appendChild(c);
+  }
+  row.append(name, cells);
+  $("bytes").appendChild(row);
+}
+
+function cls(line) {
+  if (line.startsWith("$ ") || line.startsWith("== ")) return "c-cmd";
+  if (/blocked-(ip|flow)|HTTP 000/.test(line)) return "c-alert";
+  if (/ evasion | anomaly |note:/.test(line)) return "c-warn";
+  if (line.startsWith("PASS") || /HTTP 200/.test(line)) return "c-ok";
+  if (line.startsWith("-- ") || line.startsWith("bastion")) return "c-dim";
+  return "";
+}
+function add(target, line) {
+  const span = document.createElement("span");
+  span.className = cls(line);
+  span.textContent = line + "\n";
+  target.appendChild(span);
+}
+function stop() { clearTimeout(timer); timer = null; }
+function play(instant) {
+  stop();
+  const s = DATA.scenarios[current];
+  out.textContent = "";
+  let i = 0;
+  const step = () => {
+    add(out, s.lines[i++]);
+    out.scrollTop = out.scrollHeight;
+    if (i < s.lines.length) timer = setTimeout(step, 420);
+  };
+  if (instant || still) { s.lines.forEach(l => add(out, l)); out.scrollTop = 0; }
+  else step();
+}
+function select(n, instant) {
+  current = n;
+  [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-pressed", i === n));
+  $("title").textContent = DATA.scenarios[n].title;
+  $("what").textContent = DATA.scenarios[n].what;
+  play(instant);
+}
+DATA.scenarios.forEach((s, i) => {
+  const b = document.createElement("button");
+  b.textContent = s.name;
+  b.addEventListener("click", () => select(i));
+  $("tabs").appendChild(b);
+});
+$("again").addEventListener("click", () => play(false));
+$("skip").addEventListener("click", () => play(true));
+DATA.e2e.forEach(l => add($("e2e"), l));
+DATA.bench.forEach(l => add($("bench"), l));
+select(0, true);
+</script>
+</body>
+</html>

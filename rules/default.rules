@@ -1,0 +1,29 @@
+# Bastion default rules. Format:
+#   action id=N severity=S msg="..." when FIELD OP "VALUE" [nocase] [and ...]
+# Actions: alert | block (drop the source) | blockflow (drop one direction)
+# Ops:     equals | contains | prefix | suffix | regex
+#
+# These are teaching examples, not a production rule set.
+
+# --- web attacks ---
+block id=1001 severity=high msg="Path traversal in URI" when http.uri.decoded contains "../"
+block id=1002 severity=high msg="Sensitive file requested" when http.uri.decoded regex "/etc/(passwd|shadow)"
+block id=1003 severity=high msg="SQL injection pattern in URI" when http.uri.decoded regex "('|\")[ +]*(or|and)[ +]+('|\")?[0-9a-z]+('|\")?[ +]*=" nocase
+block id=1004 severity=high msg="SQL UNION SELECT in URI" when http.uri.decoded regex "union[ +/*]+(all[ +/*]+)?select" nocase
+alert id=1005 severity=medium msg="Script tag in URI" when http.uri.decoded contains "<script" nocase
+block id=1006 severity=high msg="Shell command in URI" when http.uri.decoded regex "[;|`][ +]*(cat|wget|curl|nc|bash|sh)[ +]" nocase
+block id=1007 severity=critical msg="Log4Shell lookup in header" when http.header.user-agent contains "${jndi:" nocase
+alert id=1008 severity=medium msg="Scanner user agent" when http.header.user-agent regex "(sqlmap|nikto|nmap)" nocase
+alert id=1009 severity=medium msg="SQL injection pattern in body" when http.body regex "union[ +]+select" nocase
+
+# --- raw stream content, any protocol ---
+block id=2001 severity=critical msg="Test marker in stream" when tcp.payload contains "BASTION-TEST-MALWARE"
+
+# --- DNS ---
+alert id=3001 severity=medium msg="Query for a listed domain" when dns.qname suffix ".bad.test"
+alert id=3002 severity=low msg="Zone transfer requested" when dns.qtype equals "AXFR"
+
+# --- TLS ---
+block id=4001 severity=high msg="TLS to a listed server name" when tls.sni suffix ".bad.test"
+# Block or alert on a fingerprint you observed yourself, for example:
+# alert id=4002 msg="Unwanted TLS client" when tls.ja4 equals "t13d..."
